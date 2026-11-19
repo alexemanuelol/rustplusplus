@@ -20,6 +20,7 @@
     only the address and handshake differ.
 */
 
+const Fs = require('fs');
 const Path = require('path');
 
 const InstanceUtils = require('./instanceUtils.js');
@@ -33,6 +34,36 @@ const PROTO_PATH = Path.join(LIB_DIR, 'rustplus.proto');
 const RELAY_HOST = 'companion-rust.facepunch.com';
 const RELAY_ORIGIN = 'https://app.playrust.com';
 const RELAY_SUBPROTOCOL = 'rustplus.auth.v1';
+
+/*
+    Entity ids are 64-bit network ids on the game server, but the bundled rustplus.proto declares
+    entityId as uint32 in AppRequest and AppEntityChanged. On servers where ids exceed 4294967295 the
+    id is truncated when encoded, so every smart device is reported as not_found (issue #544).
+    The proto text is widened to uint64 in memory when it is loaded, so the library's own file is
+    left untouched and the patch adapts if the library's proto changes (no-op if nothing matches).
+    Only AppRequest/AppEntityChanged are changed; AppCameraRays.Entity.entityId is left as is.
+*/
+async function loadProtoRoot() {
+    let source = await Fs.promises.readFile(PROTO_PATH, 'utf8');
+    source = source.replace(/message\s+(?:AppRequest|AppEntityChanged)\s*\{[^}]*\}/g,
+        block => block.replace(/\buint32(\s+entityId\s*=)/, 'uint64$1'));
+
+    const root = new protobuf.Root();
+    protobuf.parse(source, root);
+    root.resolveAll();
+    return root;
+}
+
+/* uint64 fields decode to Long objects; the rest of the bot expects plain numbers for entity ids. */
+function longToNumber(value) {
+    return (value && typeof value === 'object' && typeof value.toNumber === 'function') ? value.toNumber() : value;
+}
+
+function normaliseMessage(message) {
+    const entityChanged = message.broadcast ? message.broadcast.entityChanged : null;
+    if (entityChanged) entityChanged.entityId = longToNumber(entityChanged.entityId);
+    return message;
+}
 
 function b64url(str) {
     return Buffer.from(str, 'utf8').toString('base64')
@@ -100,8 +131,38 @@ function resolve(guildId, serverIp, appPort, steamId) {
     };
 }
 
+/*
+    A relay connection can go silent without the socket ever closing (every request then times out and the
+    bot only notices minutes later). Ping the relay regularly; if no pong comes back, terminate the socket so
+    the normal 'close' -> 'disconnected' -> reconnect path runs right away.
+*/
+const KEEPALIVE_INTERVAL_MS = 15000;
+
+function startKeepAlive(rustplus, ws) {
+    stopKeepAlive(ws);
+    ws.isAliveRelay = true;
+    ws.on('pong', () => { ws.isAliveRelay = true; });
+    ws.keepAliveTimer = setInterval(() => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        if (!ws.isAliveRelay) {
+            try { rustplus.log('RELAY', 'No pong from relay, reconnecting.', 'error'); } catch (e) { /* Ignore */ }
+            ws.terminate();
+            return;
+        }
+        ws.isAliveRelay = false;
+        try { ws.ping(); } catch (e) { /* Ignore */ }
+    }, KEEPALIVE_INTERVAL_MS);
+}
+
+function stopKeepAlive(ws) {
+    if (ws && ws.keepAliveTimer) {
+        clearInterval(ws.keepAliveTimer);
+        ws.keepAliveTimer = null;
+    }
+}
+
 function connect(rustplus, relay) {
-    protobuf.load(PROTO_PATH).then((root) => {
+    loadProtoRoot().then((root) => {
         /* make sure existing connection is disconnected before connecting again */
         if (rustplus.websocket) rustplus.disconnect();
 
@@ -117,6 +178,7 @@ function connect(rustplus, relay) {
 
         rustplus.websocket.on('open', () => {
             rustplus.emit('connected');
+            startKeepAlive(rustplus, rustplus.websocket);
         });
 
         rustplus.websocket.on('error', (e) => {
@@ -136,10 +198,11 @@ function connect(rustplus, relay) {
                 if (result) return;
             }
 
-            rustplus.emit('message', rustplus.AppMessage.decode(data));
+            rustplus.emit('message', normaliseMessage(rustplus.AppMessage.decode(data)));
         });
 
         rustplus.websocket.on('close', () => {
+            stopKeepAlive(rustplus.websocket);
             rustplus.emit('disconnected');
         });
     }).catch((e) => {

@@ -116,6 +116,7 @@ Subcommand | Options | Description | Required
 &nbsp; | `issued_date` | Issued date of the credentials. | `True`
 &nbsp; | `expire_date` | Expire date of the credentials. | `True`
 &nbsp; | `hoster` | Should be hoster. | `False`
+&nbsp; | `rustplus_auth_token` | Rust+ auth token, needed to connect through the Rust+ relay (valid for about 14 days). Re-run `add` with a new token to refresh it. | `False`
 `remove` | &nbsp; | Remove Credentials. | &nbsp;
 &nbsp; | `steam_id` | Steam ID. | `False`
 `show` | &nbsp; | Show all registered Credentials. | &nbsp;
@@ -255,7 +256,7 @@ Subcommand | Options | Description | Required
 
 Subcommand | Options | Description | Required
 ---------- | ------- | ----------- | --------
-`discord` | &nbsp; | Reset discord channels. | &nbsp;
+`discord` | &nbsp; | Reset discord channels. Channels that already exist in the `rustplusplus` category are reused and renamed to the emoji names, missing ones are created and an old events channel is removed. | &nbsp;
 `information` | &nbsp; | Reset information channel. | &nbsp;
 `servers` | &nbsp; | Reset servers channel. | &nbsp;
 `settings` | &nbsp; | Reset settings channel. | &nbsp;
@@ -353,7 +354,6 @@ In-Game Command | Description
 [**craft**](commands.md#craft-ingame) | Display the cost to craft an item.
 [**death/deaths**](commands.md#deathdeaths) | Get recent death events.
 [**decay**](commands.md#decay-ingame) | Display the decay time of an item.
-[**events**](commands.md#events) | Get recent events.
 [**heli**](commands.md#heli) | Get information about Patrol Helicopter (Location, time since last downed, time since last on map).
 [**large**](commands.md#large) | Get information about Large Oil Rig (Time till crate unlocks, time since last trigger).
 [**leader**](commands.md#leader-1) | Give/Take the Team Leadership.
@@ -455,17 +455,6 @@ In-Game Command | Description
 <br>Command: `!decay armored wall 450`
 
 ![In-Game Command decay Image](images/ingame_commands/decay_ingame.png)
-
-
-## **events**
-
-> **Get recent In-Game events.** Available events are cargo, heli, small, large, chinook
-<br>Command: `!events` - Get last 5 events
-<br>Command: `!events 3` - Get last 3 events
-<br>Command: `!events cargo` - Get last 5 events from cargo
-<br>Command: `!events cargo 2` - Get last 2 events from cargo
-
-![In-Game Command events Image](images/ingame_commands/events_ingame.png)
 
 
 ## **heli**
