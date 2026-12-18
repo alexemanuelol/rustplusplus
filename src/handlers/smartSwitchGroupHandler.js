@@ -54,11 +54,12 @@ module.exports = {
     TurnOnOffGroup: async function (client, rustplus, guildId, serverId, groupId, value) {
         const instance = client.getInstance(guildId);
 
-        const switches = instance.serverList[serverId].switchGroups[groupId].switches;
+        const switches = instance.serverList[serverId].switchGroups[groupId].switches
+            .map(switchId => `${switchId}`);
 
         const actionSwitches = [];
         for (const [entityId, content] of Object.entries(instance.serverList[serverId].switches)) {
-            if (switches.includes(entityId)) {
+            if (switches.includes(`${entityId}`)) {
                 if (rustplus.currentSwitchTimeouts.hasOwnProperty(entityId)) {
                     clearTimeout(rustplus.currentSwitchTimeouts[entityId]);
                     delete rustplus.currentSwitchTimeouts[entityId];
